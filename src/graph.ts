@@ -1,66 +1,116 @@
-// Road graph traced by eye from the 16-bit isometric town map (1280x720).
+// Exact 2:1 isometric 6x6 road-intersection grid for the 5x5 block city.
 export type Pt = { x: number; y: number };
 
-export const MAP_W = 1280;
-export const MAP_H = 720;
+export const STEP_X = 270;
+export const STEP_Y = 135;
+export const GRID = 6; // intersections per axis
+export const BLOCKS = 5;
 
-export const NODES: Record<string, Pt> = {
-  A: { x: 20, y: 300 },
-  B: { x: 200, y: 340 },
-  C: { x: 300, y: 300 },
-  D: { x: 420, y: 250 },
-  E: { x: 560, y: 270 },
-  F: { x: 720, y: 250 },
-  G: { x: 880, y: 220 },
-  H: { x: 1030, y: 250 },
-  I: { x: 1130, y: 290 },
-  J: { x: 330, y: 400 },
-  K: { x: 520, y: 420 },
-  L: { x: 700, y: 430 },
-  M: { x: 900, y: 470 },
-  N: { x: 1080, y: 450 },
-  O: { x: 1220, y: 420 },
-  P: { x: 15, y: 640 },
-  Q: { x: 255, y: 515 },
-  R: { x: 420, y: 560 },
-  S: { x: 640, y: 600 },
-  T: { x: 860, y: 640 },
-  U: { x: 1040, y: 660 },
-  V: { x: 1180, y: 600 },
-  W: { x: 222, y: 700 },
-  X: { x: 160, y: 700 },
-  Y: { x: 85, y: 655 },
-  Z: { x: 1240, y: 565 },
+export const WORLD_W = 3600;
+export const WORLD_H = 2050;
+export const ORIGIN_X = 1800;
+export const ORIGIN_Y = 400;
+
+export function iso(gx: number, gy: number): Pt {
+  return {
+    x: ORIGIN_X + (gx - gy) * STEP_X,
+    y: ORIGIN_Y + (gx + gy) * STEP_Y,
+  };
+}
+
+export function nodeId(gx: number, gy: number) {
+  return 'n' + gx + '_' + gy;
+}
+
+export type District = 'Precinct Core' | 'Downtown' | 'Route 9 Strip' | 'Industrial Yard' | 'Oak St. Suburbs';
+
+export const DISTRICT_COLORS: Record<District, string> = {
+  'Precinct Core': '#1a2740',
+  'Downtown': '#1c2236',
+  'Route 9 Strip': '#22202c',
+  'Industrial Yard': '#1b2228',
+  'Oak St. Suburbs': '#17261f',
 };
 
-export const EDGES: [string, string][] = [
-  ['A', 'B'], ['B', 'C'], ['C', 'D'], ['D', 'E'], ['E', 'F'], ['F', 'G'], ['G', 'H'], ['H', 'I'],
-  ['B', 'J'], ['J', 'K'], ['K', 'L'], ['L', 'M'], ['M', 'N'], ['N', 'O'], ['I', 'O'],
-  ['J', 'Q'], ['Q', 'R'], ['R', 'S'], ['S', 'T'], ['T', 'U'], ['U', 'V'],
-  ['K', 'R'], ['M', 'T'], ['N', 'V'], ['V', 'Z'],
-  ['P', 'Y'], ['Y', 'X'], ['R', 'W'],
+// block [bx][by]
+export const BLOCK_DISTRICT: District[][] = [
+  ['Oak St. Suburbs', 'Oak St. Suburbs', 'Oak St. Suburbs', 'Oak St. Suburbs', 'Oak St. Suburbs'],
+  ['Oak St. Suburbs', 'Precinct Core', 'Precinct Core', 'Industrial Yard', 'Industrial Yard'],
+  ['Downtown', 'Downtown', 'Precinct Core', 'Industrial Yard', 'Industrial Yard'],
+  ['Downtown', 'Downtown', 'Downtown', 'Industrial Yard', 'Industrial Yard'],
+  ['Route 9 Strip', 'Route 9 Strip', 'Route 9 Strip', 'Route 9 Strip', 'Route 9 Strip'],
 ];
 
-export type LandmarkId = 'precinct' | 'bank' | 'diner' | 'gas' | 'warehouse' | 'store' | 'suburbs' | 'highway';
+export type BldgKey = 'precinct' | 'bank' | 'diner' | 'gas' | 'warehouse' | 'store' | 'houses' | 'tower';
 
 export interface Landmark {
-  id: LandmarkId;
+  id: string;
   name: string;
+  bx: number;
+  by: number;
+  bldg: BldgKey;
+  district: District;
   x: number;
   y: number;
+  node: string; // access intersection
   access: Pt;
 }
 
-export const LANDMARKS: Landmark[] = [
-  { id: 'precinct', name: 'Precinct HQ', x: 175, y: 205, access: { x: 200, y: 340 } },
-  { id: 'bank', name: 'First National Bank', x: 635, y: 165, access: { x: 635, y: 261 } },
-  { id: 'diner', name: 'Neon Diner', x: 445, y: 335, access: { x: 445, y: 412 } },
-  { id: 'gas', name: 'Gas Station', x: 875, y: 365, access: { x: 872, y: 464 } },
-  { id: 'warehouse', name: 'Warehouse', x: 1165, y: 450, access: { x: 1160, y: 433 } },
-  { id: 'store', name: 'Corner Store', x: 1015, y: 585, access: { x: 1012, y: 657 } },
-  { id: 'suburbs', name: 'Oak St. Homes', x: 165, y: 505, access: { x: 255, y: 515 } },
-  { id: 'highway', name: 'Route 9 Exit', x: 1115, y: 205, access: { x: 1112, y: 283 } },
+const RAW: { id: string; name: string; bx: number; by: number; bldg: BldgKey }[] = [
+  // Oak St. Suburbs (bx 0, and west edge)
+  { id: 'oak', name: 'Oak St. Homes', bx: 0, by: 0, bldg: 'houses' },
+  { id: 'maple', name: 'Maple Ave Homes', bx: 0, by: 1, bldg: 'houses' },
+  { id: 'elmwood', name: 'Elmwood Estates', bx: 0, by: 2, bldg: 'houses' },
+  { id: 'pine', name: 'Pine Court', bx: 0, by: 3, bldg: 'houses' },
+  { id: 'willow', name: 'Willow Park Homes', bx: 0, by: 4, bldg: 'houses' },
+  { id: 'cedar', name: 'Cedar Lane', bx: 1, by: 0, bldg: 'houses' },
+
+  // Precinct Core
+  { id: 'precinct', name: 'Precinct HQ', bx: 1, by: 1, bldg: 'precinct' },
+  { id: 'cityhall', name: 'City Hall', bx: 1, by: 2, bldg: 'bank' },
+  { id: 'courts', name: 'County Courts', bx: 2, by: 2, bldg: 'bank' },
+
+  // Downtown
+  { id: 'bank', name: 'First National Bank', bx: 2, by: 0, bldg: 'bank' },
+  { id: 'tower', name: 'Union Tower', bx: 3, by: 0, bldg: 'tower' },
+  { id: 'hotel', name: 'Grand Hotel', bx: 2, by: 1, bldg: 'tower' },
+  { id: 'diner', name: 'Neon Diner', bx: 3, by: 1, bldg: 'diner' },
+  { id: 'pawn', name: 'Pawn & Loan', bx: 3, by: 2, bldg: 'store' },
+
+  // Industrial Yard
+  { id: 'warehouse', name: 'East Warehouse', bx: 3, by: 3, bldg: 'warehouse' },
+  { id: 'ninedepot', name: 'Route 9 Depot', bx: 4, by: 3, bldg: 'warehouse' },
+  { id: 'railyard', name: 'Rail Yard', bx: 1, by: 3, bldg: 'warehouse' },
+  { id: 'foundry', name: 'Old Foundry', bx: 2, by: 3, bldg: 'warehouse' },
+  { id: 'docks', name: 'Canal Docks', bx: 1, by: 4, bldg: 'warehouse' },
+  { id: 'scrap', name: 'Scrap Yard', bx: 2, by: 4, bldg: 'warehouse' },
+
+  // Route 9 Strip
+  { id: 'gas', name: 'Route 9 Gas', bx: 4, by: 0, bldg: 'gas' },
+  { id: 'mart', name: 'Highway Mart', bx: 4, by: 1, bldg: 'store' },
+  { id: 'motel', name: 'Starlite Motel', bx: 4, by: 2, bldg: 'diner' },
+  { id: 'store', name: 'Corner Store', bx: 4, by: 4, bldg: 'store' },
+  { id: 'freight', name: 'Freight Depot', bx: 3, by: 4, bldg: 'warehouse' },
 ];
+
+export const LANDMARKS: Landmark[] = RAW.map((r) => {
+  const c = iso(r.bx + 0.5, r.by + 0.5);
+  // front (south) corner of the block is intersection (bx+1, by+1)
+  const front = iso(r.bx + 1, r.by + 1);
+  const x = c.x + (front.x - c.x) * 0.42;
+  const y = c.y + (front.y - c.y) * 0.42;
+  const node = nodeId(r.bx + 1, r.by + 1);
+  return {
+    ...r,
+    district: BLOCK_DISTRICT[r.bx][r.by],
+    x,
+    y,
+    node,
+    access: front,
+  };
+});
+
+export const PRECINCT_NODE = nodeId(2, 2);
 
 type Link = { to: string; w: number };
 
@@ -69,60 +119,29 @@ function dist(a: Pt, b: Pt) { return Math.hypot(a.x - b.x, a.y - b.y); }
 export class RoadGraph {
   nodes = new Map<string, Pt>();
   adj = new Map<string, Link[]>();
+  gridOf = new Map<string, { gx: number; gy: number }>();
 
   constructor() {
-    for (const [k, p] of Object.entries(NODES)) this.addNode(k, p);
-    for (const [a, b] of EDGES) this.link(a, b);
-    for (const lm of LANDMARKS) this.attach(lm.id, lm.access);
-  }
-
-  addNode(id: string, p: Pt) {
-    this.nodes.set(id, { x: p.x, y: p.y });
-    if (!this.adj.has(id)) this.adj.set(id, []);
+    for (let gx = 0; gx < GRID; gx++) {
+      for (let gy = 0; gy < GRID; gy++) {
+        const id = nodeId(gx, gy);
+        this.nodes.set(id, iso(gx, gy));
+        this.adj.set(id, []);
+        this.gridOf.set(id, { gx, gy });
+      }
+    }
+    for (let gx = 0; gx < GRID; gx++) {
+      for (let gy = 0; gy < GRID; gy++) {
+        if (gx + 1 < GRID) this.link(nodeId(gx, gy), nodeId(gx + 1, gy));
+        if (gy + 1 < GRID) this.link(nodeId(gx, gy), nodeId(gx, gy + 1));
+      }
+    }
   }
 
   link(a: string, b: string) {
-    const pa = this.nodes.get(a)!;
-    const pb = this.nodes.get(b)!;
-    const w = dist(pa, pb);
+    const w = dist(this.nodes.get(a)!, this.nodes.get(b)!);
     this.adj.get(a)!.push({ to: b, w });
     this.adj.get(b)!.push({ to: a, w });
-  }
-
-  // Insert a point onto the nearest road edge.
-  attach(id: string, p: Pt) {
-    let best: { a: string; b: string; q: Pt; d: number } | null = null;
-    for (const [a, b] of EDGES) {
-      const pa = NODES[a];
-      const pb = NODES[b];
-      const vx = pb.x - pa.x, vy = pb.y - pa.y;
-      const len2 = vx * vx + vy * vy || 1;
-      let t = ((p.x - pa.x) * vx + (p.y - pa.y) * vy) / len2;
-      t = Math.max(0, Math.min(1, t));
-      const q = { x: pa.x + vx * t, y: pa.y + vy * t };
-      const d = dist(p, q);
-      if (!best || d < best.d) best = { a, b, q, d };
-    }
-    const hit = best!;
-    // If close to an existing node, reuse it.
-    for (const end of [hit.a, hit.b]) {
-      if (dist(this.nodes.get(end)!, hit.q) < 8) {
-        this.addNode(id, this.nodes.get(end)!);
-        this.link(id, end);
-        return;
-      }
-    }
-    this.addNode(id, hit.q);
-    // split edge a-b
-    const drop = (from: string, to: string) => {
-      const arr = this.adj.get(from)!;
-      const i = arr.findIndex((l) => l.to === to);
-      if (i >= 0) arr.splice(i, 1);
-    };
-    drop(hit.a, hit.b);
-    drop(hit.b, hit.a);
-    this.link(hit.a, id);
-    this.link(id, hit.b);
   }
 
   nearestNode(p: Pt): string {
@@ -160,7 +179,7 @@ export class RoadGraph {
         }
       }
     }
-    if (!prev.has(to) && from !== to) return [from];
+    if (!prev.has(to)) return [from];
     const out = [to];
     let cur = to;
     while (cur !== from) {
@@ -185,5 +204,9 @@ export class RoadGraph {
 
   neighbors(id: string): string[] {
     return (this.adj.get(id) || []).map((l) => l.to);
+  }
+
+  allNodes(): string[] {
+    return [...this.nodes.keys()];
   }
 }
